@@ -1,0 +1,16 @@
+.DS_Store
+.build/
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+*.ipa
+*.dSYM.zip
+.swiftpm/
+.tmp/
+.migrate/
+.build-ipa/
+dist/
+.tools/
+screenshots/
+design/
