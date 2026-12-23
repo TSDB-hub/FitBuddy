@@ -106,34 +106,48 @@ struct ProfileView: View {
         .sheet(isPresented: $showBodyFields) { BodyFieldsView() }
         .sheet(isPresented: $showExport) { ExportView() }
         .fileImporter(isPresented: $showImportPicker,
-                      allowedContentTypes: [.json, .data],
+                      allowedContentTypes: [.item],
                       allowsMultipleSelection: false) { result in
-            switch result {
-            case .success(let urls):
-                guard let url = urls.first else { return }
-                do {
-                    try BackupImport.stage(from: url)
-                    importTitle = "备份已就绪"
-                    importMessage = "点击“好”关闭 App，重新打开后会自动导入备份并恢复数据。"
-                    importReady = true
-                } catch {
-                    importTitle = "导入失败"
-                    importMessage = error.localizedDescription
-                    importReady = false
-                }
-            case .failure(let error):
-                importTitle = "导入失败"
-                importMessage = error.localizedDescription
-                importReady = false
-            }
-            showImportResult = true
+            handleImportSelection(result)
         }
         .alert(importTitle, isPresented: $showImportResult) {
-            Button("好") {
+            Button(importReady ? "导入并关闭 App" : "好") {
                 if importReady { exit(0) }
+            }
+            if importReady {
+                Button("取消", role: .cancel) {}
             }
         } message: {
             Text(importMessage)
+        }
+    }
+
+    /// 文件选择器关闭后再弹结果，避免 SwiftUI 在 picker 退场动画期间吞掉 alert。
+    private func handleImportSelection(_ result: Result<[URL], Error>) {
+        var title = ""
+        var message = ""
+        var ready = false
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            do {
+                try BackupImport.stage(from: url)
+                title = "备份已就绪"
+                message = "已选择：\(url.lastPathComponent)\n点击“导入并关闭 App”后重新打开 App 即可恢复。\n注意：会覆盖 App 内当前数据。"
+                ready = true
+            } catch {
+                title = "导入失败"
+                message = error.localizedDescription
+            }
+        case .failure(let error):
+            title = "导入失败"
+            message = error.localizedDescription
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            importTitle = title
+            importMessage = message
+            importReady = ready
+            showImportResult = true
         }
     }
 
