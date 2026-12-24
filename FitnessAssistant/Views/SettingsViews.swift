@@ -207,6 +207,9 @@ struct ExportView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.md) {
+                    Text("CSV 是汇总报表，用于查看/分析，不能用于恢复数据；换机或重装请使用“导出备份”（JSON 完整备份）。")
+                        .font(Theme.Font.caption)
+                        .foregroundStyle(.secondary)
                     PrimaryButton(title: "生成 CSV", color: Theme.Palette.water) { generate() }
                     if generated {
                         ShareLink(item: csv, preview: SharePreview("健身数据.csv")) {
@@ -256,5 +259,63 @@ struct ExportView: View {
         }
         csv = lines.joined(separator: "\n")
         generated = true
+    }
+}
+
+// MARK: - 导出完整备份（JSON）
+
+struct BackupExportView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var backupURL: URL?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Space.md) {
+                    Text("完整备份包含全部训练、饮食、饮水、体重/围度记录、计划、目标与设置，可用于换机、重装或重新签名后恢复。")
+                        .font(Theme.Font.body)
+                    Text("备份文件包含个人健康数据，请妥善保管，不要分享给他人。")
+                        .font(Theme.Font.caption)
+                        .foregroundStyle(.secondary)
+                    PrimaryButton(title: backupURL == nil ? "生成完整备份" : "重新生成完整备份", color: Theme.Palette.plan) {
+                        generate()
+                    }
+                    if let backupURL {
+                        ShareLink(item: backupURL, preview: SharePreview("FitBuddy_backup.json")) {
+                            Text("分享 / 存储备份 JSON")
+                                .font(.system(size: 16, weight: .semibold))
+                                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                                .background(Theme.Palette.plan.opacity(0.13), in: Capsule())
+                                .foregroundStyle(Theme.Palette.plan)
+                        }
+                        Text("恢复方式：个人 → 导入备份 → 选择这个 JSON 文件。")
+                            .font(Theme.Font.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let errorMessage {
+                        Text("导出失败：\(errorMessage)")
+                            .font(Theme.Font.caption)
+                            .foregroundStyle(.red)
+                    }
+                }
+                .padding()
+            }
+            .background(Theme.Palette.background)
+            .navigationTitle("导出备份")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } }
+            }
+        }
+    }
+
+    private func generate() {
+        do {
+            backupURL = try BackupImport.exportBackup()
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }

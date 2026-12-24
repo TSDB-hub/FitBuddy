@@ -17,6 +17,7 @@ struct ProfileView: View {
     @State private var showUnits = false
     @State private var showBodyFields = false
     @State private var showExport = false
+    @State private var showBackupExport = false
     @State private var showImportPicker = false
     @State private var showImportResult = false
     @State private var importReady = false
@@ -73,7 +74,13 @@ struct ProfileView: View {
                 HealthCard(padding: 0) {
                     Button { showExport = true } label: {
                         SettingRow(icon: "square.and.arrow.up", color: Theme.Palette.water,
-                                   title: "导出数据", detail: "CSV")
+                                   title: "导出数据", detail: "CSV 汇总")
+                    }
+                    .buttonStyle(.plain)
+                    Divider().padding(.leading, 56)
+                    Button { showBackupExport = true } label: {
+                        SettingRow(icon: "externaldrive.fill", color: Theme.Palette.diet,
+                                   title: "导出备份", detail: "JSON · 完整备份")
                     }
                     .buttonStyle(.plain)
                     Divider().padding(.leading, 56)
@@ -105,6 +112,7 @@ struct ProfileView: View {
         .sheet(isPresented: $showUnits) { UnitSettingsView() }
         .sheet(isPresented: $showBodyFields) { BodyFieldsView() }
         .sheet(isPresented: $showExport) { ExportView() }
+        .sheet(isPresented: $showBackupExport) { BackupExportView() }
         .fileImporter(isPresented: $showImportPicker,
                       allowedContentTypes: [.item],
                       allowsMultipleSelection: false) { result in

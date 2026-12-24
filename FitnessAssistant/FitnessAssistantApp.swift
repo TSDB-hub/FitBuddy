@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import SQLite3
 
 @main
 struct FitnessAssistantApp: App {
@@ -171,5 +172,75 @@ enum BackupImport {
         } catch {
             print("[BackupImport] 导入失败：\(error)")
         }
+    }
+
+    // MARK: - 导出完整备份（JSON）
+
+    enum ExportError: LocalizedError {
+        case storeUnavailable
+        case copyFailed(String)
+        var errorDescription: String? {
+            switch self {
+            case .storeUnavailable: return "找不到数据库"
+            case .copyFailed(let reason): return reason
+            }
+        }
+    }
+
+    /// 用 SQLite 在线备份 API 复制整库快照（包含 WAL 中尚未落盘的数据），再打包成与导入同格式的 JSON。
+    static func exportBackup() throws -> URL {
+        let fm = FileManager.default
+        guard let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            throw ExportError.storeUnavailable
+        }
+        let store = support.appendingPathComponent("default.store")
+        guard fm.fileExists(atPath: store.path) else { throw ExportError.storeUnavailable }
+        let storeData = try snapshotStoreData(from: store)
+        let overrides = UserDefaults.standard.dictionary(forKey: "exercise.major.v1") as? [String: String] ?? [:]
+        let payload = Payload(version: 1,
+                              store: storeData.base64EncodedString(),
+                              majorOverrides: overrides.isEmpty ? nil : overrides)
+        let data = try JSONEncoder().encode(payload)
+        let out = fm.temporaryDirectory.appendingPathComponent("FitBuddy_backup.json")
+        try data.write(to: out, options: .atomic)
+        return out
+    }
+
+    private static func snapshotStoreData(from store: URL) throws -> Data {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("FitBuddy_snapshot_\(UUID().uuidString).sqlite")
+        var src: OpaquePointer?
+        var dst: OpaquePointer?
+        defer {
+            if let dst { sqlite3_close(dst) }
+            if let src { sqlite3_close(src) }
+            try? fm.removeItem(at: tmp)
+            for suffix in ["-wal", "-shm", "-journal"] {
+                try? fm.removeItem(at: URL(fileURLWithPath: tmp.path + suffix))
+            }
+        }
+        guard sqlite3_open_v2(store.path, &src, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, src != nil else {
+            throw ExportError.copyFailed("无法打开数据库")
+        }
+        guard sqlite3_open_v2(tmp.path, &dst, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK, dst != nil else {
+            throw ExportError.copyFailed("无法创建备份")
+        }
+        guard let backup = sqlite3_backup_init(dst, "main", src, "main") else {
+            throw ExportError.copyFailed(String(cString: sqlite3_errmsg(dst)))
+        }
+        let step = sqlite3_backup_step(backup, -1)
+        let finish = sqlite3_backup_finish(backup)
+        guard step == SQLITE_DONE, finish == SQLITE_OK else {
+            throw ExportError.copyFailed("复制数据库失败")
+        }
+        // 让快照为独立单文件，不依赖 -wal/-shm。
+        sqlite3_exec(dst, "PRAGMA journal_mode=DELETE;", nil, nil, nil)
+        sqlite3_close(dst)
+        dst = nil
+        let data = try Data(contentsOf: tmp)
+        guard data.starts(with: Array("SQLite format 3\0".utf8)) else {
+            throw ExportError.copyFailed("备份内容不正确")
+        }
+        return data
     }
 }
